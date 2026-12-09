@@ -192,7 +192,7 @@ main.py: from apple_depth.cli import main; sys.exit(main())   # guard: __main__
 - Optional (reviewer decides): platform-correct `ru_maxrss` units
 - Verify: `just check` + `uv run pytest`; smoke `just image` and `just video` on a small `media/` sample
 - Human reviewer criterion: both smoke outputs written with correct suffix/dimensions; `main.py` is shim-only (~10 lines)
-- Commit: pending
+- Commit: c9ce967
 
 ### §6 Docs + final verification
 - `README.md`: document `--device cuda` option, new validation error format, package layout
