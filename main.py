@@ -26,7 +26,7 @@ from depth_pro_2.utils import default_device
 from loguru import logger
 from PIL import Image
 
-from apple_depth.config import expected_suffix, is_video, parse_args
+from apple_depth.config import is_video, parse_and_validate
 
 PRECISIONS: dict[str, torch.dtype] = {
     "bf16": torch.bfloat16,
@@ -229,28 +229,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Arguments to parse, or None for sys.argv.
 
     Returns:
-        Process exit code: 0 on success, 2 on invalid input.
+        Process exit code: 0 on success, 1 on runtime failure.
+
+    Raises:
+        SystemExit: Exit code 2 with usage on stderr if input is invalid.
     """
-    config = parse_args(argv)
-    if not config.input_path.is_file():
-        logger.error(f"Input not found: {config.input_path}")
-        return 2
-    if config.overlap < 0 or config.overlap >= config.window:
-        logger.error(f"Invalid overlap {config.overlap} for window {config.window}.")
-        return 2
-    if config.max_width is not None and config.max_width < 1:
-        logger.error("--max-width must be positive.")
-        return 2
-    expected = expected_suffix(config.input_path)
-    if config.output_path.suffix.lower() != expected:
-        kind = "video" if expected == ".mp4" else "image"
-        logger.error(
-            f"Output for {kind} inputs must end in {expected}: {config.output_path}"
-        )
-        return 2
-    if config.output_path.resolve() == config.input_path.resolve():
-        logger.error("Output path must differ from the input path.")
-        return 2
+    config = parse_and_validate(argv)
 
     config.output_path.parent.mkdir(parents=True, exist_ok=True)
     try:

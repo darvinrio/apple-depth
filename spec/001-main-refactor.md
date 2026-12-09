@@ -167,7 +167,7 @@ main.py: from apple_depth.cli import main; sys.exit(main())   # guard: __main__
 - `main.py` rewired to import from new modules; behaviour otherwise unchanged this section
 - Verify: `just check` + `uv run pytest` green; `uv run python main.py --help` shows `cuda`
 - Human reviewer criterion: `--help` output; diff shows no behaviour change beyond `cuda` choice
-- Commit: pending
+- Commit: b97fd1a
 
 ### §3 Unified validation
 - Extract `validate(config)`; all invalid-input paths go through `parser.error` (exit 2, stderr)

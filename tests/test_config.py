@@ -4,8 +4,16 @@ from pathlib import Path
 
 import pytest
 
-from apple_depth.config import default_output, expected_suffix, is_video, parse_args
-from apple_depth.schema import Device, ModelPreset, Precision
+from apple_depth.config import (
+    default_output,
+    expected_suffix,
+    is_video,
+    parse_and_validate,
+    parse_args,
+    validate,
+)
+from apple_depth.schema import Config, Device, ModelPreset, Precision
+from main import main as cli_main
 
 
 def test_parse_args_defaults() -> None:
@@ -151,3 +159,194 @@ def test_parse_args_cuda_device() -> None:
 def test_expected_suffix(input_path: Path, expected: str) -> None:
     """Verify expected suffix is .mp4 for videos and .png otherwise."""
     assert expected_suffix(input_path) == expected
+
+
+def _make_config(
+    input_path: Path,
+    output_path: Path,
+    *,
+    window: int = 16,
+    overlap: int = 4,
+    max_width: int | None = None,
+) -> Config:
+    """Create a Config for validation tests."""
+    return Config(
+        input_path=input_path,
+        output_path=output_path,
+        preset=ModelPreset.S,
+        precision=Precision.AUTO,
+        device=Device.AUTO,
+        window=window,
+        overlap=overlap,
+        max_width=max_width,
+    )
+
+
+def test_validate_valid(tmp_path: Path) -> None:
+    """Verify a config with an existing input and default output is valid."""
+    input_path = tmp_path / "photo.png"
+    input_path.touch()
+
+    assert validate(_make_config(input_path, tmp_path / "photo-depth.png")) is None
+
+
+@pytest.mark.parametrize(
+    (
+        "input_name",
+        "create_input",
+        "output_name",
+        "window",
+        "overlap",
+        "max_width",
+        "message",
+    ),
+    [
+        (
+            "missing.jpg",
+            False,
+            "missing-depth.png",
+            16,
+            4,
+            None,
+            "Input not found",
+        ),
+        (
+            "photo.png",
+            True,
+            "photo-depth.png",
+            4,
+            4,
+            None,
+            "Invalid overlap 4 for window 4.",
+        ),
+        (
+            "photo.png",
+            True,
+            "photo-depth.png",
+            16,
+            -1,
+            None,
+            "Invalid overlap -1 for window 16.",
+        ),
+        (
+            "photo.png",
+            True,
+            "photo-depth.png",
+            16,
+            4,
+            0,
+            "--max-width must be positive.",
+        ),
+        (
+            "photo.png",
+            True,
+            "photo-depth.mp4",
+            16,
+            4,
+            None,
+            "must end in .png",
+        ),
+        (
+            "clip.mp4",
+            True,
+            "clip-depth.png",
+            16,
+            4,
+            None,
+            "must end in .mp4",
+        ),
+        (
+            "photo.png",
+            True,
+            "photo.png",
+            16,
+            4,
+            None,
+            "must differ from the input path",
+        ),
+    ],
+)
+def test_validate_invalid(
+    tmp_path: Path,
+    input_name: str,
+    create_input: bool,
+    output_name: str,
+    window: int,
+    overlap: int,
+    max_width: int | None,
+    message: str,
+) -> None:
+    """Verify each invalid config yields its specific error message."""
+    input_path = tmp_path / input_name
+    if create_input:
+        input_path.touch()
+    config = _make_config(
+        input_path,
+        tmp_path / output_name,
+        window=window,
+        overlap=overlap,
+        max_width=max_width,
+    )
+
+    error = validate(config)
+
+    assert error is not None
+    assert message in error
+
+
+@pytest.mark.parametrize(
+    ("input_name", "create_input", "extra_args", "message"),
+    [
+        ("missing.jpg", False, [], "Input not found"),
+        (
+            "photo.png",
+            True,
+            ["--window", "4", "--overlap", "4"],
+            "Invalid overlap 4 for window 4.",
+        ),
+        (
+            "photo.png",
+            True,
+            ["--overlap=-1"],
+            "Invalid overlap -1 for window 16.",
+        ),
+        ("photo.png", True, ["--max-width", "0"], "--max-width must be positive."),
+        ("photo.png", True, ["-o", "out.mp4"], "must end in .png"),
+        ("clip.mp4", True, ["-o", "out.png"], "must end in .mp4"),
+        ("photo.png", True, ["-o", "{input}"], "must differ from the input path"),
+    ],
+)
+def test_main_invalid_input_exits_2(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    input_name: str,
+    create_input: bool,
+    extra_args: list[str],
+    message: str,
+) -> None:
+    """Verify invalid input exits 2 with usage and message on stderr."""
+    input_path = tmp_path / input_name
+    if create_input:
+        input_path.touch()
+    argv = [str(input_path)] + [
+        arg.replace("{input}", str(input_path)) for arg in extra_args
+    ]
+
+    with pytest.raises(SystemExit) as exc_info:
+        cli_main(argv)
+
+    assert exc_info.value.code == 2
+    captured = capsys.readouterr()
+    assert "usage:" in captured.err
+    assert message in captured.err
+
+
+def test_parse_and_validate_valid(tmp_path: Path) -> None:
+    """Verify parse_and_validate returns a config for valid input."""
+    input_path = tmp_path / "photo.png"
+    input_path.touch()
+
+    config = parse_and_validate([str(input_path)])
+
+    assert config.input_path == input_path
+    assert config.output_path == tmp_path / "photo-depth.png"

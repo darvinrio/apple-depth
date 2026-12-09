@@ -17,14 +17,11 @@ _MODEL_BY_LETTER: dict[str, ModelPreset] = {
 }
 
 
-def parse_args(argv: Sequence[str] | None) -> Config:
-    """Parse command-line arguments into a Config.
-
-    Args:
-        argv: Arguments to parse, or None for sys.argv.
+def _build_parser() -> argparse.ArgumentParser:
+    """Build the CLI argument parser.
 
     Returns:
-        The parsed configuration with output and model preset resolved.
+        Argument parser with all CLI options defined.
     """
     parser = argparse.ArgumentParser(
         description="Convert an image or video to a Depth Pro 2 depth image/video."
@@ -65,6 +62,19 @@ def parse_args(argv: Sequence[str] | None) -> Config:
         default=None,
         help="Downscale inputs wider than this; unset keeps full resolution.",
     )
+    return parser
+
+
+def _parse(parser: argparse.ArgumentParser, argv: Sequence[str] | None) -> Config:
+    """Parse arguments with a parser into a Config.
+
+    Args:
+        parser: Argument parser to parse with.
+        argv: Arguments to parse, or None for sys.argv.
+
+    Returns:
+        The parsed configuration with output and model preset resolved.
+    """
     args = parser.parse_args(argv)
     input_path = cast("Path", args.input)
     output_path = cast("Path | None", args.output) or default_output(input_path)
@@ -78,6 +88,62 @@ def parse_args(argv: Sequence[str] | None) -> Config:
         overlap=cast("int", args.overlap),
         max_width=cast("int | None", args.max_width),
     )
+
+
+def parse_args(argv: Sequence[str] | None) -> Config:
+    """Parse command-line arguments into a Config.
+
+    Args:
+        argv: Arguments to parse, or None for sys.argv.
+
+    Returns:
+        The parsed configuration with output and model preset resolved.
+    """
+    return _parse(_build_parser(), argv)
+
+
+def validate(config: Config) -> str | None:
+    """Return an error message if a Config is invalid, else None.
+
+    Args:
+        config: Configuration to validate.
+
+    Returns:
+        Human-readable error message, or None if valid.
+    """
+    if not config.input_path.is_file():
+        return f"Input not found: {config.input_path}"
+    if config.overlap < 0 or config.overlap >= config.window:
+        return f"Invalid overlap {config.overlap} for window {config.window}."
+    if config.max_width is not None and config.max_width < 1:
+        return "--max-width must be positive."
+    expected = expected_suffix(config.input_path)
+    if config.output_path.suffix.lower() != expected:
+        kind = "video" if expected == ".mp4" else "image"
+        return f"Output for {kind} inputs must end in {expected}: {config.output_path}"
+    if config.output_path.resolve() == config.input_path.resolve():
+        return "Output path must differ from the input path."
+    return None
+
+
+def parse_and_validate(argv: Sequence[str] | None) -> Config:
+    """Parse arguments and validate them, exiting via the parser on error.
+
+    Args:
+        argv: Arguments to parse, or None for sys.argv.
+
+    Returns:
+        The parsed and validated configuration.
+
+    Raises:
+        SystemExit: Exit code 2 with usage on stderr if invalid.
+    """
+    parser = _build_parser()
+    config = _parse(parser, argv)
+    error = validate(config)
+    if error is not None:
+        parser.error(error)
+    return config
 
 
 def is_video(path: Path) -> bool:
