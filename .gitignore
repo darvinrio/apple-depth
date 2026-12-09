@@ -11,3 +11,10 @@ wheels/
 
 # Env
 .env
+
+# Media
+media/input/*
+media/output/*
+
+# MacOS
+.DS_Store

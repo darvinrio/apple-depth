@@ -5,7 +5,25 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "av>=19.0.2",
+    "depth-pro-2",
+    "loguru>=0.8.0",
+    "msgspec>=0.23.0",
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "pillow-heif>=1.9.0",
     "pre-commit>=4.7.0",
     "ruff>=0.17.6",
     "ty>=1.3.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.uv.sources]
+depth-pro-2 = { git = "https://github.com/apple-aiml-research/ml-depth-pro-2" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
 ]
