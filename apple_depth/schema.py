@@ -1,9 +1,19 @@
 """Typed configuration schema for depth conversion."""
 
+from __future__ import annotations
+
 from enum import StrEnum
-from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
 
 import msgspec
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+    import numpy as np
+    import torch
+    from depth_pro_2 import DepthPro2
 
 
 class ModelPreset(StrEnum):
@@ -44,3 +54,10 @@ class Config(msgspec.Struct):
     window: int
     overlap: int
     max_width: int | None
+
+
+class ModelBundle(NamedTuple):
+    """Loaded model and its input transform."""
+
+    model: DepthPro2
+    transform: Callable[[np.ndarray], torch.Tensor]

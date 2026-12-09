@@ -8,33 +8,19 @@ video inputs an MP4, coloured red near to blue far.
 import resource
 import sys
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import av
 import numpy as np
 import torch
-from depth_pro_2 import DepthPro2, create_model_and_transforms, load_rgb, upright
-from depth_pro_2.cli import (
-    VideoWriter,
-    color_scale,
-    colorize,
-    inverse_metric_depth,
-)
-from depth_pro_2.streaming import Prediction
-from depth_pro_2.utils import default_device
+from depth_pro_2 import DepthPro2, load_rgb, upright
+from depth_pro_2.cli import VideoWriter
 from loguru import logger
 from PIL import Image
 
 from apple_depth.config import is_video, parse_and_validate
-
-PRECISIONS: dict[str, torch.dtype] = {
-    "bf16": torch.bfloat16,
-    "fp16": torch.float16,
-    "fp32": torch.float32,
-}
-
-Transform = Callable[[np.ndarray], torch.Tensor]
+from apple_depth.model import Transform, colorize_prediction, load_model
 
 
 def resize_to_width(
@@ -59,48 +45,6 @@ def resize_to_width(
     return np.array(resized), max_width / width
 
 
-def required_tensors(prediction: Prediction) -> dict[str, torch.Tensor]:
-    """Drop None values from a prediction and require the metric-depth keys.
-
-    Args:
-        prediction: Model prediction mapping.
-
-    Returns:
-        The prediction values as tensors.
-
-    Raises:
-        ValueError: If inverse depth or focal length is missing.
-    """
-    tensors = {key: value for key, value in prediction.items() if value is not None}
-    missing = {"inverse_depth", "focallength_px"} - tensors.keys()
-    if missing:
-        raise ValueError(
-            f"Prediction is missing {sorted(missing)}; cannot compute metric depth."
-        )
-    return tensors
-
-
-def load_model(
-    preset: str, precision_name: str, device_name: str
-) -> tuple[DepthPro2, Transform]:
-    """Load a Depth Pro 2 model and its input transform.
-
-    Args:
-        preset: Upstream preset name, e.g. ``depthpro2-s``.
-        precision_name: ``auto``, ``bf16``, ``fp16`` or ``fp32``.
-        device_name: ``auto``, ``cuda``, ``mps`` or ``cpu``.
-
-    Returns:
-        The model on the chosen device and the RGB-to-tensor transform.
-    """
-    device = default_device() if device_name == "auto" else torch.device(device_name)
-    precision = None if precision_name == "auto" else PRECISIONS[precision_name]
-    logger.info(f"Loading {preset} onto {device} ...")
-    model, transform = create_model_and_transforms(preset, device, precision)
-    logger.info(f"Loaded {preset} on {device} in {model.precision}.")
-    return model, transform
-
-
 def predict_image(
     model: DepthPro2,
     transform: Transform,
@@ -122,14 +66,13 @@ def predict_image(
     if f_px is not None:
         f_px *= scale
     started = time.monotonic()
-    prediction = required_tensors(model.infer(transform(image), f_px=f_px))
-    inverse_depth = inverse_metric_depth(prediction)
-    rgb = colorize(inverse_depth, color_scale(inverse_depth))
+    prediction = model.infer(transform(image), f_px=f_px)
+    rgb, _scale, focal_px = colorize_prediction(prediction)
     Image.fromarray(rgb).save(output_path, compress_level=1)
     elapsed = time.monotonic() - started
     logger.info(
         f"Wrote {output_path} ({rgb.shape[1]}x{rgb.shape[0]}) "
-        f"in {elapsed:.1f}s, focal {float(prediction['focallength_px']):.1f}px."
+        f"in {elapsed:.1f}s, focal {focal_px:.1f}px."
     )
 
 
@@ -189,15 +132,13 @@ def predict_video(
         predictions = model.infer_video(frames, window, overlap, mode="buffered")
         with VideoWriter(output_path, fps) as writer:
             for prediction in predictions:
-                tensors = required_tensors(prediction)
-                inverse_depth = inverse_metric_depth(tensors)
-                if scale is None:
-                    scale = color_scale(inverse_depth)
+                rgb, scale, focal_px = colorize_prediction(prediction, scale)
+                if count == 0:
                     logger.info(
-                        f"First frame: focal {float(tensors['focallength_px']):.1f}px, "
+                        f"First frame: focal {focal_px:.1f}px, "
                         f"colour scale {scale:.3g}."
                     )
-                writer.write(colorize(inverse_depth, scale))
+                writer.write(rgb)
                 count += 1
                 if count % window == 0:
                     elapsed = time.monotonic() - started
@@ -238,11 +179,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     config.output_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        model, transform = load_model(config.preset, config.precision, config.device)
+        bundle = load_model(config.preset, config.precision, config.device)
         if is_video(config.input_path):
             predict_video(
-                model,
-                transform,
+                bundle.model,
+                bundle.transform,
                 config.input_path,
                 config.output_path,
                 config.window,
@@ -251,8 +192,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         else:
             predict_image(
-                model,
-                transform,
+                bundle.model,
+                bundle.transform,
                 config.input_path,
                 config.output_path,
                 config.max_width,

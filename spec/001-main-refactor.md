@@ -175,7 +175,7 @@ main.py: from apple_depth.cli import main; sys.exit(main())   # guard: __main__
 - Tests: each invalid case asserts exit 2 (overlap≥window, `max_width<1`, suffix mismatch, input==output, missing input file)
 - Verify: `just check` + `uv run pytest`; manual run with bad `--overlap` shows usage on stderr
 - Human reviewer criterion: exit code + stderr format checked by hand once
-- Commit: pending
+- Commit: b0ab8c8
 
 ### §4 `model.py` extraction
 - Move `MODEL_PRESETS`/`PRECISIONS`/`Transform`/`load_model`/`required_tensors`; add `ModelBundle` and `colorize_prediction`
