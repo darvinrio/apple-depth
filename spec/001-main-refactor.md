@@ -198,7 +198,7 @@ main.py: from apple_depth.cli import main; sys.exit(main())   # guard: __main__
 - `README.md`: document `--device cuda` option, new validation error format, package layout
 - Full run: `just check`, `uv run pytest`, one image + one short video smoke at `--max-width` small
 - Human reviewer criterion: README diff matches actual `--help`; smoke logs show fps/frames written, exit 0
-- Commit: pending
+- Commit: 6aaf0e6
 
 ## Risks
 
