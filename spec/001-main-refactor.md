@@ -183,7 +183,7 @@ main.py: from apple_depth.cli import main; sys.exit(main())   # guard: __main__
 - Tests: `colorize_prediction` missing-key raises; tiny synthetic tensors return expected rgb shape/scale/focal
 - Verify: `just check` + `uv run pytest`
 - Human reviewer criterion: colour output of one small image unchanged vs §2 (compare file exists + dimensions in log)
-- Commit: pending
+- Commit: a0499f8
 
 ### §5 `processing.py` + `cli.py` + shim
 - Move `resize_to_width`, `predict_image`, `decode_frames`, `predict_video`, `peak_rss_gb`

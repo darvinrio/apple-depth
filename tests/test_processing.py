@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from main import resize_to_width
+from apple_depth.processing import resize_to_width
 
 
 def _solid_image(height: int, width: int) -> np.ndarray:

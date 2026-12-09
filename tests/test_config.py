@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from apple_depth.cli import main as cli_main
 from apple_depth.config import (
     default_output,
     expected_suffix,
@@ -13,7 +14,6 @@ from apple_depth.config import (
     validate,
 )
 from apple_depth.schema import Config, Device, ModelPreset, Precision
-from main import main as cli_main
 
 
 def test_parse_args_defaults() -> None:
