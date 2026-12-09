@@ -1,6 +1,8 @@
-def main():
-    print("Hello from apple-depth!")
+"""Shim: delegate to ``apple_depth.cli.main``."""
 
+import sys
+
+from apple_depth.cli import main
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
