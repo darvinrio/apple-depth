@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from main import default_output, is_video, parse_args
+from apple_depth.config import default_output, expected_suffix, is_video, parse_args
+from apple_depth.schema import Device, ModelPreset, Precision
 
 
 def test_parse_args_defaults() -> None:
@@ -13,9 +14,9 @@ def test_parse_args_defaults() -> None:
 
     assert config.input_path == Path("photo.jpg")
     assert config.output_path == Path("photo-depth.png")
-    assert config.preset == "depthpro2-s"
-    assert config.precision == "auto"
-    assert config.device_name == "auto"
+    assert config.preset is ModelPreset.S
+    assert config.precision is Precision.AUTO
+    assert config.device is Device.AUTO
     assert config.window == 16
     assert config.overlap == 4
     assert config.max_width is None
@@ -24,13 +25,13 @@ def test_parse_args_defaults() -> None:
 @pytest.mark.parametrize(
     ("letter", "expected_preset"),
     [
-        ("s", "depthpro2-s"),
-        ("b", "depthpro2-b"),
-        ("l", "depthpro2-l"),
-        ("h", "depthpro2-h"),
+        ("s", ModelPreset.S),
+        ("b", ModelPreset.B),
+        ("l", ModelPreset.L),
+        ("h", ModelPreset.H),
     ],
 )
-def test_parse_args_model_mapping(letter: str, expected_preset: str) -> None:
+def test_parse_args_model_mapping(letter: str, expected_preset: ModelPreset) -> None:
     """Verify each model letter maps to its upstream preset name."""
     config = parse_args(["photo.jpg", "-m", letter])
 
@@ -61,9 +62,9 @@ def test_parse_args_explicit_options() -> None:
 
     assert config.input_path == Path("clip.mp4")
     assert config.output_path == Path("out/result.mp4")
-    assert config.preset == "depthpro2-b"
-    assert config.precision == "fp16"
-    assert config.device_name == "cpu"
+    assert config.preset is ModelPreset.B
+    assert config.precision is Precision.FP16
+    assert config.device is Device.CPU
     assert config.window == 8
     assert config.overlap == 2
     assert config.max_width == 320
@@ -128,3 +129,25 @@ def test_parse_args_video_default_output() -> None:
     config = parse_args(["clip.mp4"])
 
     assert config.output_path == Path("clip-depth.mp4")
+
+
+def test_parse_args_cuda_device() -> None:
+    """Verify --device cuda parses to Device.CUDA."""
+    config = parse_args(["photo.jpg", "--device", "cuda"])
+
+    assert config.device is Device.CUDA
+
+
+@pytest.mark.parametrize(
+    ("input_path", "expected"),
+    [
+        (Path("photo.jpg"), ".png"),
+        (Path("photo.JPG"), ".png"),
+        (Path("clip.mp4"), ".mp4"),
+        (Path("clip.MOV"), ".mp4"),
+        (Path("photo"), ".png"),
+    ],
+)
+def test_expected_suffix(input_path: Path, expected: str) -> None:
+    """Verify expected suffix is .mp4 for videos and .png otherwise."""
+    assert expected_suffix(input_path) == expected

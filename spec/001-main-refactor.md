@@ -158,7 +158,7 @@ main.py: from apple_depth.cli import main; sys.exit(main())   # guard: __main__
 - Cases: defaults + model mapping; image/video default output; extension case-insensitivity; resize no-op/downscale/scale-factor/min-height; missing-key and None-dropping in `required_tensors`
 - Verify: `uv run pytest` green against unmodified `main.py`; zero model downloads
 - Human reviewer criterion: test list covers the cases above; no test touches network/model
-- Commit: pending
+- Commit: ba870bc
 
 ### §2 `schema.py` + `config.py` extraction
 - Move `Config` → typed enums in `schema.py`; move `parse_args`, `is_video`, `default_output` to `config.py`

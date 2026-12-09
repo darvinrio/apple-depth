@@ -5,21 +5,17 @@ Runs Apple's official ``depth_pro_2`` package on the first available device
 video inputs an MP4, coloured red near to blue far.
 """
 
-import argparse
 import resource
 import sys
 import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import cast
 
 import av
-import msgspec
 import numpy as np
 import torch
 from depth_pro_2 import DepthPro2, create_model_and_transforms, load_rgb, upright
 from depth_pro_2.cli import (
-    VIDEO_EXTENSIONS,
     VideoWriter,
     color_scale,
     colorize,
@@ -30,12 +26,7 @@ from depth_pro_2.utils import default_device
 from loguru import logger
 from PIL import Image
 
-MODEL_PRESETS: dict[str, str] = {
-    "s": "depthpro2-s",
-    "b": "depthpro2-b",
-    "l": "depthpro2-l",
-    "h": "depthpro2-h",
-}
+from apple_depth.config import expected_suffix, is_video, parse_args
 
 PRECISIONS: dict[str, torch.dtype] = {
     "bf16": torch.bfloat16,
@@ -44,107 +35,6 @@ PRECISIONS: dict[str, torch.dtype] = {
 }
 
 Transform = Callable[[np.ndarray], torch.Tensor]
-
-
-class Config(msgspec.Struct):
-    """Command-line configuration for depth conversion."""
-
-    input_path: Path
-    output_path: Path
-    preset: str
-    precision: str
-    device_name: str
-    window: int
-    overlap: int
-    max_width: int | None
-
-
-def parse_args(argv: Sequence[str] | None) -> Config:
-    """Parse command-line arguments into a Config.
-
-    Args:
-        argv: Arguments to parse, or None for sys.argv.
-
-    Returns:
-        The parsed configuration with output and model preset resolved.
-    """
-    parser = argparse.ArgumentParser(
-        description="Convert an image or video to a Depth Pro 2 depth image/video."
-    )
-    parser.add_argument("input", type=Path, help="Input image or video path.")
-    parser.add_argument("-o", "--output", type=Path, default=None, help="Output path.")
-    parser.add_argument(
-        "-m",
-        "--model",
-        choices=sorted(MODEL_PRESETS),
-        default="s",
-        help="Model size: s, b, l or h (default s).",
-    )
-    parser.add_argument(
-        "--precision",
-        choices=["auto", *sorted(PRECISIONS)],
-        default="auto",
-        help="Autocast precision (default auto: bf16 on GPU, fp32 on CPU).",
-    )
-    parser.add_argument(
-        "--device",
-        choices=["auto", "mps", "cpu"],
-        default="auto",
-        help="Device to run on (default auto: MPS if available, else CPU).",
-    )
-    parser.add_argument(
-        "--window", type=int, default=16, help="Video clip length (default 16)."
-    )
-    parser.add_argument(
-        "--overlap",
-        type=int,
-        default=4,
-        help="Frames shared between clips (default 4).",
-    )
-    parser.add_argument(
-        "--max-width",
-        type=int,
-        default=None,
-        help="Downscale inputs wider than this; unset keeps full resolution.",
-    )
-    args = parser.parse_args(argv)
-    input_path = cast("Path", args.input)
-    output_path = cast("Path | None", args.output) or default_output(input_path)
-    return Config(
-        input_path=input_path,
-        output_path=output_path,
-        preset=MODEL_PRESETS[cast("str", args.model)],
-        precision=cast("str", args.precision),
-        device_name=cast("str", args.device),
-        window=cast("int", args.window),
-        overlap=cast("int", args.overlap),
-        max_width=cast("int | None", args.max_width),
-    )
-
-
-def is_video(path: Path) -> bool:
-    """Return whether the path has a video file extension.
-
-    Args:
-        path: File path to check.
-
-    Returns:
-        True for video extensions, False otherwise.
-    """
-    return path.suffix.lower() in VIDEO_EXTENSIONS
-
-
-def default_output(input_path: Path) -> Path:
-    """Return the default output path next to the input.
-
-    Args:
-        input_path: Input image or video path.
-
-    Returns:
-        ``<stem>-depth.png`` for images, ``<stem>-depth.mp4`` for videos.
-    """
-    suffix = ".mp4" if is_video(input_path) else ".png"
-    return input_path.with_name(f"{input_path.stem}-depth{suffix}")
 
 
 def resize_to_width(
@@ -198,7 +88,7 @@ def load_model(
     Args:
         preset: Upstream preset name, e.g. ``depthpro2-s``.
         precision_name: ``auto``, ``bf16``, ``fp16`` or ``fp32``.
-        device_name: ``auto``, ``mps`` or ``cpu``.
+        device_name: ``auto``, ``cuda``, ``mps`` or ``cpu``.
 
     Returns:
         The model on the chosen device and the RGB-to-tensor transform.
@@ -351,12 +241,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if config.max_width is not None and config.max_width < 1:
         logger.error("--max-width must be positive.")
         return 2
-    expected_suffix = ".mp4" if is_video(config.input_path) else ".png"
-    if config.output_path.suffix.lower() != expected_suffix:
-        kind = "video" if expected_suffix == ".mp4" else "image"
+    expected = expected_suffix(config.input_path)
+    if config.output_path.suffix.lower() != expected:
+        kind = "video" if expected == ".mp4" else "image"
         logger.error(
-            f"Output for {kind} inputs must end in {expected_suffix}: "
-            f"{config.output_path}"
+            f"Output for {kind} inputs must end in {expected}: {config.output_path}"
         )
         return 2
     if config.output_path.resolve() == config.input_path.resolve():
@@ -365,9 +254,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     config.output_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        model, transform = load_model(
-            config.preset, config.precision, config.device_name
-        )
+        model, transform = load_model(config.preset, config.precision, config.device)
         if is_video(config.input_path):
             predict_video(
                 model,
