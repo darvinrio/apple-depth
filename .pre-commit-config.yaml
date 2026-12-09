@@ -1,20 +1,24 @@
-- repo: https://github.com/astral-sh/ruff-pre-commit
-  # Ruff version.
-  rev: v0.15.2
-  hooks:
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    # Ruff version. Keep in sync with the ruff version in uv.lock.
+    rev: v0.17.6
+    hooks:
       # Run the linter.
       - id: ruff-check
       # Run the formatter.
       - id: ruff-format
 
-# ty does not have an official pre-commit mirror yet (astral-sh/ty#269).
-# Use a local hook until one is available.
-- repo: local
-  hooks:
+  # ty does not have an official pre-commit mirror yet (astral-sh/ty#269).
+  # Use a local hook until one is available.
+  # `unsupported` is the pre-commit 4.4+ name for the former `system` language.
+  # `uv run` ensures ty is found (and at the locked version) even when the
+  # hook runs from git, where the project virtualenv is not on PATH.
+  - repo: local
+    hooks:
       - id: ty
         name: ty type check
-        entry: ty check .
-        language: system
+        entry: uv run ty check
+        language: unsupported
         pass_filenames: false
         always_run: true
         types: [python]
