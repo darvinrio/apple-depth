@@ -1,0 +1,10 @@
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "D", "UP", "ANN", "TC"]
+
+[lint.per-file-ignores]
+"*.ipynb" = ["E501"]
+
+[lint.pydocstyle]
+convention = "google"
